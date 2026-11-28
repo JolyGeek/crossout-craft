@@ -33,6 +33,7 @@ const initialData: CoreInitialData = {
   categories: [{ id: 2, name: 'Оружие' }, { id: 8, name: 'Ресурсы' }],
   types: [{ id: 1, name: 'Ресурс' }, { id: 5, name: 'Пушка' }, { id: 6, name: 'Миномёт' }],
   lastUpdateTimestamp: 1795733113000,
+  targetUpdateTimestamp: 1795733413000,
 };
 
 /** Собирает HTML так же, как его отдаёт Next.js: поток разрезан на несколько push-вызовов. */
@@ -70,6 +71,15 @@ describe('crossoutcore', () => {
     // 2 × 2.10 + 150/100 × 4.5 + 50/100 × 24 = 4.2 + 6.75 + 12 = 22.95
     expect(cannon.craftingSellSum).toBeCloseTo(22.95);
     expect(items.find((i) => i.id === 1434)!.lotSize).toBe(100);
+  });
+
+  it('передаёт время обновления цен и адрес картинки', () => {
+    const snap = toSnapshot(initialData, 1795733200000);
+    expect(snap.updatedAt).toBe(1795733113000);
+    expect(snap.nextUpdateAt).toBe(1795733413000);
+    expect(snap.fetchedAt).toBe(1795733200000);
+    const cannon = normalizeItems(snap.items).find((i) => i.id === 20)!;
+    expect(cannon.image).toBe('https://crossoutcore.ru/images/items/20.webp');
   });
 
   it('строит полное дерево рецепта и считает крафт', () => {

@@ -1,3 +1,5 @@
+import type { MarketSnapshot } from '../api/crossoutcore';
+
 /*
  * Тестовые данные в «сыром» формате CrossoutDB (цены в сотых долях монеты).
  * Используются в режиме `npm run dev:mock` и в тестах, чтобы сайт можно было
@@ -80,4 +82,25 @@ export function rawHistory(id: number): unknown[][] {
     rows.push([id, Math.round(sell * k), Math.round(buy * k), 50, 90, new Date(unix * 1000).toISOString(), unix]);
   }
   return rows;
+}
+
+/** Тестовые данные в формате снимка рынка, который отдаёт наш сервер. */
+export function mockSnapshot(now: number): MarketSnapshot {
+  const recipes: MarketSnapshot['recipes'] = {};
+  for (const [id, raw] of Object.entries(rawRecipes)) {
+    const list = (raw as { recipe: { ingredients: { item: RawItem; number: number; isSumRow?: boolean }[] } }).recipe
+      .ingredients;
+    recipes[Number(id)] = {
+      resultAmount: 1,
+      ingredients: list.filter((i) => !i.isSumRow).map((i) => ({ id: Number(i.item.id), amount: i.number })),
+    };
+  }
+  return {
+    source: 'mock',
+    updatedAt: now,
+    nextUpdateAt: now + 5 * 60_000,
+    fetchedAt: now,
+    items: rawItems,
+    recipes,
+  };
 }

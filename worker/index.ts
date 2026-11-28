@@ -2,15 +2,15 @@
  * Прокси данных рынка для продакшена (Cloudflare Workers).
  *
  * GET /api/market -> снимок рынка с crossoutcore.ru в нашем формате.
- * Ответ кэшируется на краю Cloudflare на 5 минут, чтобы не нагружать сайт-источник.
+ * Ответ кэшируется на краю Cloudflare до следующего планового обновления цен
+ * на crossoutcore (обычно 5 минут), чтобы не нагружать сайт-источник.
  */
 import { fetchSnapshot } from '../src/api/crossoutcore';
+import { serverCacheTtlMs } from '../src/api/schedule';
 
 interface Env {
   ALLOWED_ORIGIN?: string;
 }
-
-const TTL_SECONDS = 5 * 60;
 
 function corsHeaders(env: Env): Record<string, string> {
   return {
@@ -34,10 +34,11 @@ export default {
     if (!response) {
       try {
         const snapshot = await fetchSnapshot();
+        const ttlSeconds = Math.round(serverCacheTtlMs(snapshot.nextUpdateAt, Date.now()) / 1000);
         response = new Response(JSON.stringify(snapshot), {
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': `public, max-age=${TTL_SECONDS}`,
+            'Cache-Control': `public, max-age=${ttlSeconds}`,
           },
         });
         ctx.waitUntil(cache.put(cacheKey, response.clone()));

@@ -1,27 +1,28 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { fetchItems, filterItems } from '../api/client';
+import { filterItems } from '../api/client';
 import type { ItemFilter } from '../api/types';
 import ItemFilters from '../components/ItemFilters';
+import ItemName from '../components/ItemName';
 import { rankCrafts } from '../lib/craft';
-import { coins, percent, RARITY_CLASS, signed } from '../lib/format';
+import { coins, percent, rarityClass, signed } from '../lib/format';
+import { useMarket } from '../lib/useMarket';
 import { useSettings } from '../lib/settings';
-import { useAsync } from '../lib/useAsync';
 
 export default function TopCrafts() {
-  const { data, error, loading } = useAsync(fetchItems, []);
+  const { items, snapshot, error } = useMarket();
   const [settings] = useSettings();
   const [filter, setFilter] = useState<ItemFilter>({});
   const [minOffers, setMinOffers] = useState(20);
   const [sortBy, setSortBy] = useState<'profit' | 'margin'>('profit');
 
   const rows = useMemo(() => {
-    const ranked = rankCrafts(filterItems(data ?? [], filter), settings, { minOffers });
+    const ranked = rankCrafts(filterItems(items, filter), settings, { minOffers });
     return sortBy === 'margin' ? [...ranked].sort((a, b) => b.margin - a.margin) : ranked;
-  }, [data, filter, settings, minOffers, sortBy]);
+  }, [items, filter, settings, minOffers, sortBy]);
 
-  if (loading) return <p className="muted">Загружаю цены…</p>;
-  if (error) return <p className="error">Не удалось загрузить предметы: {error}</p>;
+  if (!snapshot) {
+    return error ? <p className="error">Не удалось загрузить цены: {error}</p> : <p className="muted">Загружаю цены…</p>;
+  }
 
   return (
     <section>
@@ -30,7 +31,7 @@ export default function TopCrafts() {
         Себестоимость здесь считается по ингредиентам первого уровня, купленным на рынке, без платы за верстак.
         Точный расчёт с выбором «купить или скрафтить» для каждого компонента открывается на странице предмета.
       </p>
-      <ItemFilters items={data ?? []} value={filter} onChange={setFilter} />
+      <ItemFilters items={items} value={filter} onChange={setFilter} />
       <div className="filters">
         <label>
           Мин. ликвидность (предложений + запросов)
@@ -45,11 +46,10 @@ export default function TopCrafts() {
         </label>
       </div>
       <div className="table-wrap">
-        <table>
+        <table className="market">
           <thead>
             <tr>
               <th>Предмет</th>
-              <th>Редкость</th>
               <th>Себестоимость</th>
               <th>Выручка после комиссии</th>
               <th>Прибыль</th>
@@ -58,9 +58,8 @@ export default function TopCrafts() {
           </thead>
           <tbody>
             {rows.slice(0, 200).map((r) => (
-              <tr key={r.item.id}>
-                <td><Link to={`/item/${r.item.id}`}>{r.item.name}</Link></td>
-                <td className={RARITY_CLASS[r.item.rarity]}>{r.item.rarity}</td>
+              <tr key={r.item.id} className={rarityClass(r.item.rarity)}>
+                <td><ItemName item={r.item} /></td>
                 <td className="num">{coins(r.cost)}</td>
                 <td className="num">{coins(r.sellNet)}</td>
                 <td className={`num ${r.profit >= 0 ? 'pos' : 'neg'}`}>{signed(r.profit)}</td>

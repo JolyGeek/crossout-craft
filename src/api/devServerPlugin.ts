@@ -1,10 +1,13 @@
 import type { Plugin } from 'vite';
 import { fetchSnapshot, type MarketSnapshot } from './crossoutcore.ts';
+import { RETRY_AFTER_ERROR_MS, serverCacheTtlMs } from './schedule.ts';
 
-/** Отдаёт /api/market в режиме разработки: загружает crossoutcore.ru и кэширует на 5 минут. */
+/**
+ * Отдаёт /api/market в режиме разработки: загружает страницу crossoutcore.ru
+ * и держит снимок до следующего планового обновления цен на crossoutcore.
+ */
 export function marketApiPlugin(): Plugin {
-  const TTL = 5 * 60 * 1000;
-  let cache: { at: number; body: string } | null = null;
+  let cache: { expiresAt: number; body: string } | null = null;
   let inflight: Promise<MarketSnapshot> | null = null;
 
   return {
@@ -12,11 +15,22 @@ export function marketApiPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use('/api/market', async (_req, res) => {
         try {
-          if (!cache || Date.now() - cache.at > TTL) {
-            inflight ??= fetchSnapshot().finally(() => (inflight = null));
-            cache = { at: Date.now(), body: JSON.stringify(await inflight) };
+          if (!cache || Date.now() >= cache.expiresAt) {
+            try {
+              inflight ??= fetchSnapshot().finally(() => (inflight = null));
+              const snapshot = await inflight;
+              cache = {
+                expiresAt: Date.now() + serverCacheTtlMs(snapshot.nextUpdateAt, Date.now()),
+                body: JSON.stringify(snapshot),
+              };
+            } catch (e) {
+              // crossoutcore недоступен: отдаём последние известные цены и пробуем снова через минуту.
+              if (!cache) throw e;
+              cache.expiresAt = Date.now() + RETRY_AFTER_ERROR_MS;
+            }
           }
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
           res.end(cache.body);
         } catch (e) {
           res.statusCode = 502;

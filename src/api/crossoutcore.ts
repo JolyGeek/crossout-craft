@@ -13,6 +13,9 @@
 
 export const SOURCE_URL = 'https://crossoutcore.ru/market/';
 
+/** Картинка предмета на crossoutcore.ru. В проект картинки не копируются, браузер грузит их оттуда. */
+export const imageUrl = (id: number) => `https://crossoutcore.ru/images/items/${id}.webp`;
+
 interface CoreItem {
   id: number;
   name: string;
@@ -49,7 +52,10 @@ export interface CoreInitialData {
   factions: Named[];
   categories: Named[];
   types: Named[];
+  /** Когда crossoutcore последний раз обновил цены (мс). */
   lastUpdateTimestamp?: number;
+  /** Когда crossoutcore обновит цены в следующий раз (мс). */
+  targetUpdateTimestamp?: number;
 }
 
 /** Ингредиент рецепта: id предмета и количество в штуках. */
@@ -61,7 +67,12 @@ export interface RecipeLine {
 /** Компактный формат, который отдаёт наш прокси и читает сайт. */
 export interface MarketSnapshot {
   source: string;
+  /** Когда crossoutcore последний раз обновил цены (мс). */
   updatedAt: number | null;
+  /** Когда crossoutcore обновит цены в следующий раз (мс). */
+  nextUpdateAt: number | null;
+  /** Когда наш сервер загрузил страницу (мс). */
+  fetchedAt: number;
   /** Предметы в «сыром» виде, совместимом с normalizeItem (цены в сотых долях). */
   items: Record<string, unknown>[];
   /** Рецепты первого уровня по id предмета. */
@@ -103,7 +114,7 @@ export function parseMarketHtml(html: string): CoreInitialData {
 const nameMap = (list: Named[] | undefined) => new Map((list ?? []).map((x) => [x.id, x.name]));
 
 /** Переводит данные crossoutcore в наш формат. */
-export function toSnapshot(data: CoreInitialData): MarketSnapshot {
+export function toSnapshot(data: CoreInitialData, fetchedAt = Date.now()): MarketSnapshot {
   const rarity = nameMap(data.rarities);
   const faction = nameMap(data.factions);
   const category = nameMap(data.categories);
@@ -155,17 +166,26 @@ export function toSnapshot(data: CoreInitialData): MarketSnapshot {
       amount: i.amount || 1,
       craftingResultAmount: recipes[i.id]?.resultAmount ?? 1,
       removed: Boolean(i.removed),
+      imageUrl: imageUrl(i.id),
     };
   });
 
-  return { source: SOURCE_URL, updatedAt: data.lastUpdateTimestamp ?? null, items, recipes };
+  return {
+    source: SOURCE_URL,
+    updatedAt: data.lastUpdateTimestamp ?? null,
+    nextUpdateAt: data.targetUpdateTimestamp ?? null,
+    fetchedAt,
+    items,
+    recipes,
+  };
 }
 
 /** Загружает страницу рынка и возвращает снимок данных. */
 export async function fetchSnapshot(fetchImpl: typeof fetch = fetch): Promise<MarketSnapshot> {
+  const fetchedAt = Date.now();
   const res = await fetchImpl(SOURCE_URL, {
     headers: { 'User-Agent': 'crossout-craft (fan calculator)', Accept: 'text/html' },
   });
   if (!res.ok) throw new Error(`crossoutcore: HTTP ${res.status}`);
-  return toSnapshot(parseMarketHtml(await res.text()));
+  return toSnapshot(parseMarketHtml(await res.text()), fetchedAt);
 }

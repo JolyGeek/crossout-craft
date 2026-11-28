@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { isMock } from './api/client';
+import PriceClock from './components/PriceClock';
 import SettingsBar from './components/SettingsBar';
 import Catalog from './pages/Catalog';
 import ItemPage from './pages/ItemPage';
@@ -14,6 +15,7 @@ export default function App() {
           <NavLink to="/" end>Каталог</NavLink>
           <NavLink to="/top">Выгодные крафты</NavLink>
         </nav>
+        <PriceClock />
       </header>
       {isMock && <div className="banner">Тестовый режим: показаны выдуманные данные, а не реальный рынок.</div>}
       <SettingsBar />

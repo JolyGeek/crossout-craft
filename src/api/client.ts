@@ -1,5 +1,6 @@
 import type { MarketSnapshot } from './crossoutcore';
-import { normalizeHistory, normalizeItem, normalizeItems, normalizeRecipe } from './normalize';
+import { createMarketStore } from './marketStore';
+import { normalizeHistory, normalizeItem } from './normalize';
 import type { Item, ItemFilter, PricePoint, Recipe, RecipeNode } from './types';
 
 /*
@@ -17,21 +18,14 @@ export const isMock = USE_MOCK;
 /** История цен есть только в тестовых данных: crossoutcore не отдаёт её в странице рынка. */
 export const hasHistory = USE_MOCK;
 
-let snapshotPromise: Promise<MarketSnapshot> | null = null;
-
-function loadSnapshot(): Promise<MarketSnapshot> {
-  if (!snapshotPromise) {
-    snapshotPromise = fetch(`${API_BASE}/market`, { headers: { Accept: 'application/json' } })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Ошибка загрузки данных рынка: ${res.status} ${await res.text()}`);
-        return (await res.json()) as MarketSnapshot;
-      })
-      .catch((e) => {
-        snapshotPromise = null;
-        throw e;
-      });
+async function loadSnapshot(): Promise<MarketSnapshot> {
+  if (USE_MOCK) {
+    const m = await mocks();
+    return m.mockSnapshot(Date.now());
   }
-  return snapshotPromise;
+  const res = await fetch(`${API_BASE}/market`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  if (!res.ok) throw new Error(`Ошибка загрузки цен: ${res.status} ${await res.text()}`);
+  return (await res.json()) as MarketSnapshot;
 }
 
 async function mocks() {
@@ -39,15 +33,8 @@ async function mocks() {
   return import('../mocks/data');
 }
 
-export async function fetchItems(): Promise<Item[]> {
-  if (USE_MOCK) return normalizeItems((await mocks()).rawItems);
-  return normalizeItems((await loadSnapshot()).items);
-}
-
-export async function fetchUpdatedAt(): Promise<number | null> {
-  if (USE_MOCK) return null;
-  return (await loadSnapshot()).updatedAt;
-}
+/** Общее хранилище цен: загружает их и обновляет по расписанию crossoutcore, пока сайт открыт. */
+export const marketStore = createMarketStore({ load: loadSnapshot });
 
 export function filterItems(items: Item[], f: ItemFilter): Item[] {
   const q = f.query?.trim().toLowerCase();
@@ -82,15 +69,6 @@ export function buildRecipe(snapshot: MarketSnapshot, id: number): Recipe {
     item: items.get(id) ?? unknown(id),
     ingredients: root ? root.ingredients.map((ing) => node(ing.id, ing.amount, [id])) : [],
   };
-}
-
-export async function fetchRecipe(id: number): Promise<Recipe> {
-  if (USE_MOCK) {
-    const m = await mocks();
-    const raw = m.rawRecipes[id] ?? { recipe: { item: m.rawItems.find((i) => i.id === id), ingredients: [] } };
-    return normalizeRecipe(raw);
-  }
-  return buildRecipe(await loadSnapshot(), id);
 }
 
 export async function fetchHistory(id: number): Promise<PricePoint[]> {

@@ -11,18 +11,25 @@ export const percent = (v: number): string =>
 
 export const signed = (v: number): string => `${v >= 0 ? '+' : ''}${coins(v)}`;
 
-export const RARITY_CLASS: Record<string, string> = {
-  Common: 'r-common',
-  Rare: 'r-rare',
-  Special: 'r-special',
-  Epic: 'r-epic',
-  Legendary: 'r-legendary',
-  Relic: 'r-relic',
-  Базовая: 'r-common',
-  Обычная: 'r-common',
-  Редкая: 'r-rare',
-  Особая: 'r-special',
-  Эпическая: 'r-epic',
-  Легендарная: 'r-legendary',
-  Реликтовая: 'r-relic',
+/** Цвет редкости как в игровом маркете. Названия бывают на русском (crossoutcore) и на английском (тестовые данные). */
+const RARITY_KEYS: Record<string, string> = {
+  Базовая: 'base',
+  Обычная: 'common',
+  Редкая: 'rare',
+  Особая: 'special',
+  Эпическая: 'epic',
+  Легендарная: 'legendary',
+  Реликтовая: 'relic',
+  Common: 'common',
+  Rare: 'rare',
+  Special: 'special',
+  Epic: 'epic',
+  Legendary: 'legendary',
+  Relic: 'relic',
 };
+
+/** CSS-класс редкости: задаёт цвет названия и полоски слева у строки. */
+export const rarityClass = (rarity: string): string => `rarity-${RARITY_KEYS[rarity] ?? 'common'}`;
+
+/** ROI как в игре: две цифры после запятой. */
+export const roi = (v: number): string => (Number.isFinite(v) ? `${(v * 100).toFixed(2)}%` : '—');
