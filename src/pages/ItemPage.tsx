@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { fetchHistory, fetchRecipe } from '../api/client';
+import { buildRecipe, fetchHistory, hasHistory } from '../api/client';
+import { ItemIcon } from '../components/ItemName';
 import PriceChart from '../components/PriceChart';
 import { computeCraft, type Choice, type NodeResult } from '../lib/craft';
-import { coins, int, percent, RARITY_CLASS, signed } from '../lib/format';
+import { coins, int, percent, rarityClass, signed } from '../lib/format';
+import { useMarket } from '../lib/useMarket';
 import { useSettings } from '../lib/settings';
 import { useAsync } from '../lib/useAsync';
 
@@ -14,19 +16,22 @@ export default function ItemRoute() {
 }
 
 function ItemPage({ id }: { id: number }) {
-  const recipe = useAsync(() => fetchRecipe(id), [id]);
+  const { snapshot, error } = useMarket();
+  // Дерево крафта пересобирается при каждом обновлении цен.
+  const recipe = useMemo(() => (snapshot ? buildRecipe(snapshot, id) : null), [snapshot, id]);
   const history = useAsync(() => fetchHistory(id), [id]);
   const [settings] = useSettings();
   const [benchCost, setBenchCost] = useState(0);
   const [overrides, setOverrides] = useState<Record<string, Choice>>({});
 
   const result = useMemo(
-    () => (recipe.data ? computeCraft(recipe.data, { ...settings, benchCost }, overrides) : null),
-    [recipe.data, settings, benchCost, overrides],
+    () => (recipe ? computeCraft(recipe, { ...settings, benchCost }, overrides) : null),
+    [recipe, settings, benchCost, overrides],
   );
 
-  if (recipe.loading) return <p className="muted">Загружаю рецепт…</p>;
-  if (recipe.error || !result) return <p className="error">Не удалось загрузить предмет: {recipe.error}</p>;
+  if (!result) {
+    return error ? <p className="error">Не удалось загрузить цены: {error}</p> : <p className="muted">Загружаю цены…</p>;
+  }
 
   const item = result.item;
   const hasRecipe = result.ingredients.length > 0;
@@ -35,22 +40,31 @@ function ItemPage({ id }: { id: number }) {
   return (
     <section>
       <p><Link to="/">← Каталог</Link></p>
-      <h1>{item.name}</h1>
-      <p className="meta">
-        <span className={RARITY_CLASS[item.rarity]}>{item.rarity}</span>
-        {item.category && <> · {item.category}</>}
-        {item.faction && <> · {item.faction}</>}
-        {' · '}предложений {int(item.sellOffers)}, запросов {int(item.buyOrders)}
-      </p>
+      <div className={`item-head ${rarityClass(item.rarity)}`}>
+        <ItemIcon item={item} size={96} />
+        <div>
+          <h1 className="name">{item.name}</h1>
+          <p className="meta">
+            <span className="name">{item.rarity}</span>
+            {item.type && <> · {item.type}</>}
+            {item.faction && <> · {item.faction}</>}
+          </p>
+          <p className="meta">
+            предложений {int(item.sellOffers)}, запросов {int(item.buyOrders)}
+          </p>
+        </div>
+      </div>
 
       <div className="cards">
         <div className="card">
-          <div className="label">Купить сразу</div>
+          <div className="label">Продажа, от</div>
           <div className="value">{coins(item.sellPrice)}</div>
+          <div className="sub">столько стоит купить сразу</div>
         </div>
         <div className="card">
-          <div className="label">Продать сразу (до комиссии)</div>
+          <div className="label">Покупка, до</div>
           <div className="value">{coins(item.buyPrice)}</div>
+          <div className="sub">столько дадут, если продать сразу</div>
         </div>
         {hasRecipe && (
           <>
@@ -116,8 +130,8 @@ function ItemPage({ id }: { id: number }) {
         <p className="muted">Этот предмет не крафтится, его можно только купить.</p>
       )}
 
-      <h2>Цена за 14 дней</h2>
-      {history.loading ? (
+      {hasHistory && <h2>Цена за 14 дней</h2>}
+      {!hasHistory ? null : history.loading ? (
         <p className="muted">Загружаю историю…</p>
       ) : history.error ? (
         <p className="error">История недоступна: {history.error}</p>
@@ -147,10 +161,13 @@ function Row({
     );
   return (
     <>
-      <tr className={depth ? 'sub' : ''}>
+      <tr className={`${depth ? 'sub' : ''} ${rarityClass(node.item.rarity)}`}>
         <td style={{ paddingLeft: 8 + depth * 20 }}>
-          {depth > 0 && '↳ '}
-          <Link to={`/item/${node.item.id}`}>{node.item.name}</Link>
+          <span className="item-name">
+            {depth > 0 && <span className="muted">↳</span>}
+            <ItemIcon item={node.item} size={28} />
+            <Link to={`/item/${node.item.id}`} className="name">{node.item.name}</Link>
+          </span>
           {!node.isCheapest && <span className="tag warn" title="Есть вариант дешевле">не самый дешёвый</span>}
         </td>
         <td className="num">{int(node.qty)}</td>

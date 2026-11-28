@@ -38,6 +38,7 @@ export function normalizeItem(raw: Raw): Item {
     resultAmount: num(raw.craftingResultAmount) || 1,
     removed: raw.removed === true || raw.removed === 1,
     meta: raw.meta === true || raw.meta === 1,
+    image: str(raw.imageUrl) || null,
   };
 }
 

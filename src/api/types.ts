@@ -23,6 +23,8 @@ export interface Item {
   resultAmount: number;
   removed: boolean;
   meta: boolean;
+  /** Адрес картинки предмета, если она известна. */
+  image: string | null;
 }
 
 /** Узел дерева крафта. */

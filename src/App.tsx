@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { isMock } from './api/client';
+import PriceClock from './components/PriceClock';
 import SettingsBar from './components/SettingsBar';
 import Catalog from './pages/Catalog';
 import ItemPage from './pages/ItemPage';
@@ -14,6 +15,7 @@ export default function App() {
           <NavLink to="/" end>Каталог</NavLink>
           <NavLink to="/top">Выгодные крафты</NavLink>
         </nav>
+        <PriceClock />
       </header>
       {isMock && <div className="banner">Тестовый режим: показаны выдуманные данные, а не реальный рынок.</div>}
       <SettingsBar />
@@ -26,7 +28,7 @@ export default function App() {
         </Routes>
       </main>
       <footer className="footer">
-        Данные рынка: <a href="https://crossoutdb.com" target="_blank" rel="noreferrer">CrossoutDB</a>.
+        Данные рынка: <a href="https://crossoutcore.ru/market/" target="_blank" rel="noreferrer">crossoutcore.ru</a>.
         Неофициальный фанатский сайт, не связан с разработчиками игры.
       </footer>
     </div>
